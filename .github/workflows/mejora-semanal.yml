@@ -66,12 +66,14 @@ jobs:
                 -s piezas -d revision --pattern "$p" -o none || true
             done
           fi
-          gh issue view "$ISSUE_AVISOS" --comments > revision/comentarios.txt
+          # Solo comentarios del owner o de colaboradores: lo que escribe un tercero no entra al prompt.
+          gh issue view "$ISSUE_AVISOS" --json comments -q '.comments[] | select(.authorAssociation == "OWNER" or .authorAssociation == "MEMBER" or .authorAssociation == "COLLABORATOR") | "--- \(.author.login) \(.createdAt)\n\(.body)\n"' > revision/comentarios.txt
           ls -R revision | head -50
 
       - uses: anthropics/claude-code-action@v1
         with:
           anthropic_api_key: ${{ env.ANTHROPIC_API_KEY }}
+          show_full_output: true
           prompt: |
             Sos el analista de la fábrica de piezas de Indigo, una boutique nueva de Ciudad del Este que todavía no tiene ventas.
             Objetivo: que las piezas (carrusel, stories, Reel) consigan consultas por WhatsApp y las primeras ventas, sin gastar de más.
